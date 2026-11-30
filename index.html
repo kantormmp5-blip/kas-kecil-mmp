@@ -47,8 +47,8 @@ const today=()=>{const d=new Date();return new Date(d-d.getTimezoneOffset()*6e4)
 const BL=['Jan','Feb','Mar','Apr','Mei','Jun','Jul','Agu','Sep','Okt','Nov','Des'],fd=s=>{const[y,m,d]=s.split('-');return `${+d} ${BL[m-1]} ${y}`};
 const DBP=new Promise(r=>{const q=indexedDB.open('mmpkk',1);q.onupgradeneeded=()=>q.result.createObjectStore('kv');q.onsuccess=()=>r(q.result)});
 const kv=(m,k,v)=>DBP.then(d=>new Promise((res,rej)=>{const s=d.transaction('kv',m==='get'?'readonly':'readwrite').objectStore('kv');const q=m==='get'?s.get(k):m==='set'?s.put(v,k):s.delete(k);q.onsuccess=()=>res(q.result);q.onerror=()=>rej(q.error)}));
-let S=null,view='home',mf='',R={p:'now',f:'pdf',ph:false,a:'',b:''},FOTO=null,hid=0,locked=true;
-const save=()=>kv('set','db',S),bal=()=>S.tx.reduce((a,t)=>a+(t.tp==='in'?t.jml:-t.jml),S.awal),eff=t=>t?(t.tp==='in'?t.jml:-t.jml):0;
+let S=null,PF=[],view='home',mf='',R={p:'now',f:'pdf',ph:false,a:'',b:''},FOTO=null,hid=0,locked=true;
+const pk=n=>n.trim().toLowerCase().replace(/\s+/g,' '),save=()=>kv('set','db:'+pk(S.nama),S),reg=async()=>{const k=pk(S.nama);if(!PF.includes(k)){PF.push(k);await kv('set','profiles',PF)}},bal=()=>S.tx.reduce((a,t)=>a+(t.tp==='in'?t.jml:-t.jml),S.awal),eff=t=>t?(t.tp==='in'?t.jml:-t.jml):0;
 const logit=(a,d)=>S.log.unshift({t:Date.now(),a,d}),cmp=(a,b)=>b.tgl.localeCompare(a.tgl)||b.id-a.id;
 const hash=async p=>[...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode('mmp'+p)))].map(x=>x.toString(16).padStart(2,'0')).join('');
 const money=e=>e.addEventListener('input',()=>{const v=num(e.value);e.value=v?v.toLocaleString('id-ID'):''});
@@ -57,28 +57,22 @@ function sheet(h){closeSh();const o=document.createElement('div');o.id='ov';o.in
 function closeSh(){$('#ov')?.remove()}
 const hero=(t,s)=>`<div class="hero s"><div class="logo"><img src="logo.jpg" alt="MMP Construction"></div><h1>${t}</h1><p>${s||''}</p></div>`;
 /* ---------- awal & kunci ---------- */
-function setup(lost){$('#app').innerHTML=`<div class="hero"><div class="logo"><img src="logo.jpg"></div><h1>Selamat datang</h1><p>Atur kas kecil Anda sekali saja</p></div><div class="card form">${lost?'<div class="note" style="margin:0" onclick="restore()">Data tidak ditemukan di HP ini. Ketuk untuk memulihkan dari file backup.</div>':''}
-<label>Nama pemegang kas<input id="sn" autocomplete="name"></label><label>Saldo awal (Rp)<input id="sa" inputmode="numeric" placeholder="0"></label>
-<label>Buat PIN (4 sampai 6 angka)<input id="sp" type="password" inputmode="numeric" maxlength="6"></label><label>Ulangi PIN<input id="sq" type="password" inputmode="numeric" maxlength="6"></label>
-<p class="err" id="se"></p><button class="btn" onclick="mulai()">Mulai pakai</button></div>`;money($('#sa'))}
-async function mulai(){const n=$('#sn').value.trim(),p=$('#sp').value,e=m=>$('#se').textContent=m;
-if(!n)return e('Isi nama Anda.');if(!/^\d{4,6}$/.test(p))return e('PIN harus 4 sampai 6 angka.');if(p!==$('#sq').value)return e('Kedua PIN belum sama.');
-S={nama:n,pin:await hash(p),awal:num($('#sa').value),kat:['Material','Transport/BBM','ATK/Kantor','Konsumsi','Upah/Tenaga','Lain-lain'],tx:[],log:[],seq:0,bk:0};
-logit('Mulai','Saldo awal '+rp(S.awal));await save();localStorage.setItem('mmp_used','1');navigator.storage?.persist?.();locked=false;go('home')}
-function lock(){locked=true;closeSh();$('#app').innerHTML=`<div class="hero"><div class="logo"><img src="logo.jpg"></div><h1>Halo, ${esc(S.nama)}</h1><p>Masukkan PIN untuk membuka</p></div><div class="card form"><input id="lp" class="pin" type="password" inputmode="numeric" maxlength="6" placeholder="PIN"><p class="err" id="le"></p><button class="btn" onclick="buka()">Buka</button></div>`;
-$('#lp').addEventListener('keydown',e=>e.key==='Enter'&&buka())}
-async function buka(){const t=JSON.parse(localStorage.getItem('mmp_try')||'{}'),e=m=>$('#le').textContent=m;
-if(t.until>Date.now())return e(`Terlalu banyak salah. Coba lagi ${Math.ceil((t.until-Date.now())/6e4)} menit lagi.`);
-if(await hash($('#lp').value)===S.pin){localStorage.removeItem('mmp_try');locked=false;return go('home')}
-const n=(t.n||0)+1;localStorage.setItem('mmp_try',JSON.stringify(n>=5?{n:0,until:Date.now()+3e5}:{n}));$('#lp').value='';e(n>=5?'PIN salah 5 kali. Terkunci 5 menit.':`PIN salah. Sisa percobaan ${5-n}.`)}
+function lock(){locked=true;closeSh();login()}
+function login(){const n=localStorage.getItem('mmp_last')||(S&&S.nama)||'';$('#app').innerHTML=`<div class="hero"><div class="logo"><img src="logo.jpg" alt="MMP Construction"></div><h1>Masuk</h1><p>Kas kecil MMP Construction</p></div><div class="card form"><label>Nama staf<input id="ln" autocomplete="name" value="${esc(n)}"></label><label>PIN<input id="lp" class="pin" type="password" inputmode="numeric" maxlength="6" placeholder="••••"></label><p class="err" id="le"></p><button class="btn" style="margin-top:0" onclick="masuk()">Masuk</button>${PF.length?'':'<button class="btn ghost" style="margin-top:0" onclick="restore()">Pulihkan dari backup</button>'}<small style="text-align:center">Pertama kali? Ketik nama Anda dan buat PIN sendiri.</small></div>`;
+$('#lp').addEventListener('keydown',e=>e.key==='Enter'&&masuk());(n?$('#lp'):$('#ln')).focus()}
+async function masuk(){const n=$('#ln').value.trim().replace(/\s+/g,' '),p=$('#lp').value,e=m=>$('#le').textContent=m;if(!n)return e('Isi nama Anda.');if(!/^\d{4,6}$/.test(p))return e('PIN harus 4 sampai 6 angka.');
+const t=JSON.parse(localStorage.getItem('mmp_try')||'{}');if(t.until>Date.now())return e(`Terlalu banyak salah. Coba lagi ${Math.ceil((t.until-Date.now())/6e4)} menit lagi.`);const k=pk(n);
+if(PF.includes(k)){const d=await kv('get','db:'+k);if(await hash(p)!==d.pin){const c=(t.n||0)+1;localStorage.setItem('mmp_try',JSON.stringify(c>=5?{n:0,until:Date.now()+3e5}:{n:c}));$('#lp').value='';return e(c>=5?'PIN salah 5 kali. Terkunci 5 menit.':`PIN salah. Sisa percobaan ${5-c}.`)}localStorage.removeItem('mmp_try');S=d}
+else{if(!confirm(`Nama "${n}" belum terdaftar di HP ini.\nBuat akun baru dengan PIN ${p}?\nIngat PIN ini baik-baik.`))return;S={nama:n,pin:await hash(p),awal:0,kat:['Material','Transport/BBM','ATK/Kantor','Konsumsi','Upah/Tenaga','Lain-lain'],tx:[],log:[],seq:0,bk:0};logit('Mulai','Akun dibuat');await save();await reg();navigator.storage?.persist?.()}
+localStorage.setItem('mmp_last',S.nama);localStorage.setItem('mmp_used','1');locked=false;view='home';go('home')}
 document.addEventListener('visibilitychange',()=>{if(!S)return;if(document.hidden)hid=Date.now();else if(!locked&&hid&&Date.now()-hid>12e4)lock()});
 /* ---------- tampilan ---------- */
 const ic={home:'<path d="M3 11l9-8 9 8v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>',riwayat:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',laporan:'<path d="M6 3h8l4 4v14H6z"/><path d="M9 13h6M9 17h6"/>',atur:'<path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/>'};
 const nv=(k,l)=>`<button class="ni ${view==k?'on':''}" onclick="go('${k}')"><svg viewBox="0 0 24 24">${ic[k]}</svg><span>${l}</span></button>`;
-function go(v){view=v;$('#app').innerHTML={home,riwayat,laporan,atur}[v]()+`<nav>${nv('home','Beranda')}${nv('riwayat','Riwayat')}<button class="fab" aria-label="Catat pengeluaran" onclick="form('out')">+</button>${nv('laporan','Laporan')}${nv('atur','Atur')}</nav>`;scrollTo(0,0)}
-const item=t=>`<div class="it" onclick="form('${t.tp}','${t.id}')"><div class="av ${t.tp}">${t.tp==='in'?'+':esc((t.kat||'?')[0])}</div><div class="mid"><b>${esc(t.ket||'Dana masuk')}</b><small>${fd(t.tgl)}${t.kat?', '+esc(t.kat):''}</small></div><b class="${t.tp}">${t.tp==='in'?'+':'-'}${rp(t.jml).replace('-','')}</b></div>`;
+function go(v){view=v;$('#app').innerHTML={home,riwayat,laporan,atur}[v]()+`<nav>${nv('home','Beranda')}${nv('riwayat','Riwayat')}<button class="fab" aria-label="Catat pengeluaran" onclick="catat('out')">+</button>${nv('laporan','Laporan')}${nv('atur','Atur')}</nav>`;scrollTo(0,0)}
+const item=t=>`<div class="it" onclick="catat('${t.tp}','${t.id}')"><div class="av ${t.tp}">${t.tp==='in'?'+':esc((t.kat||'?')[0])}</div><div class="mid"><b>${esc(t.ket||'Dana masuk')}</b><small>${fd(t.tgl)}${t.kat?', '+esc(t.kat):''}</small></div><b class="${t.tp}">${t.tp==='in'?'+':'-'}${rp(t.jml).replace('-','')}</b></div>`;
 function home(){const b=bal(),m=today().slice(0,7),o=S.tx.filter(t=>t.tp==='out'&&t.tgl.startsWith(m)).reduce((a,t)=>a+t.jml,0),bk=!S.bk||Date.now()-S.bk>6048e5;
-return `<div class="hero"><div class="logo"><img src="logo.jpg" alt="MMP Construction"></div><p style="margin-top:16px;font-size:18px">Halo, ${esc(S.nama)}</p></div><div class="card"><small>Saldo kas kecil</small><div class="big ${b<0?'neg':''}">${rp(b)}</div>${b<0?'<small class="neg">Saldo minus. Minta tambahan dana.</small>':''}<div class="row" style="margin-top:6px"><div><small>Keluar bulan ini</small><br><b>${rp(o)}</b></div><button class="pill" onclick="form('in')">+ Terima dana</button></div></div>
+return `<div class="hero"><div class="logo"><img src="logo.jpg" alt="MMP Construction"></div><p style="margin-top:16px;font-size:18px">Halo, ${esc(S.nama)}</p></div><div class="card"><small>Saldo kas kecil</small><div class="big ${b<0?'neg':''}">${rp(b)}</div>${b<0?'<small class="neg">Saldo minus. Minta tambahan dana.</small>':''}<div class="row" style="margin-top:6px"><div><small>Keluar bulan ini</small><br><b>${rp(o)}</b></div><button class="pill" onclick="catat('in')">+ Terima dana</button></div></div>
 ${bk?'<div class="note" onclick="backup()">Belum ada backup minggu ini. Ketuk untuk backup sekarang.</div>':''}<h3 class="sec">Terbaru</h3><div class="list">${S.tx.slice().sort(cmp).slice(0,6).map(item).join('')||'<p class="empty">Belum ada catatan. Ketuk + untuk mencatat pengeluaran pertama.</p>'}</div>`}
 function riwayat(){const ms=[...new Set(S.tx.map(t=>t.tgl.slice(0,7)))].sort().reverse();if(!mf)mf=ms[0]||'';const l=S.tx.filter(t=>!mf||mf==='all'||t.tgl.startsWith(mf)).sort(cmp),o=l.filter(t=>t.tp==='out').reduce((a,t)=>a+t.jml,0);
 return hero('Riwayat','Semua catatan masuk dan keluar')+`<div class="card form"><select onchange="mf=this.value;go('riwayat')"><option value="all">Semua bulan</option>${ms.map(m=>`<option value="${m}" ${m===mf?'selected':''}>${BL[+m.slice(5)-1]} ${m.slice(0,4)}</option>`).join('')}</select><small>Total pengeluaran: <b>${rp(o)}</b></small></div><div class="list" style="margin-top:16px">${l.map(item).join('')||'<p class="empty">Belum ada catatan.</p>'}</div>`}
@@ -89,7 +83,7 @@ ${R.f=='pdf'?`<label class="tg"><input type="checkbox" ${R.ph?'checked':''} onch
 function atur(){const r=(l,s,f)=>`<div class="rw" onclick="${f}"><b>${l}</b><small>${s}</small></div>`;
 return hero('Pengaturan')+`<div class="card" style="padding:8px 18px">${r('Nama',esc(S.nama),'ubah(\'nama\')')}${r('Saldo awal',rp(S.awal),'ubah(\'awal\')')}${r('Tambah kategori',S.kat.length+' kategori','ubah(\'kat\')')}${r('Ganti PIN','','ubah(\'pin\')')}${r('Backup data',S.bk?fd(new Date(S.bk).toISOString().slice(0,10)):'Belum pernah','backup()')}${r('Pulihkan dari backup','','restore()')}${r('Log perubahan',S.log.length+' catatan','logs()')}${r('Kunci sekarang','','lock()')}</div>`}
 /* ---------- catat, ubah, hapus ---------- */
-async function form(tp,id){const t=id&&S.tx.find(x=>x.id==id);FOTO=null;const o=tp==='out';
+async function catat(tp,id){const t=id&&S.tx.find(x=>x.id==id);FOTO=null;const o=tp==='out';
 sheet(`<h2>${t?'Ubah':'Catat'} ${o?'pengeluaran':'dana masuk'}</h2><label class="lbl">Tanggal<input type="date" id="ft" value="${t?t.tgl:today()}"></label>
 ${o?`<label class="lbl">Kategori<select id="fk">${S.kat.map(k=>`<option ${t&&t.kat==k?'selected':''}>${esc(k)}</option>`).join('')}</select></label>`:''}
 <label class="lbl">Keterangan<input id="fe" value="${esc(t?.ket)}" placeholder="${o?'Contoh: beli semen 5 sak':'Contoh: tambahan dari kantor'}"></label><label class="lbl">Jumlah (Rp)<input id="fj" inputmode="numeric" value="${t?t.jml.toLocaleString('id-ID'):''}"></label>
@@ -106,7 +100,7 @@ if(old){const d=[['tgl','Tanggal'],['kat','Kategori'],['ket','Keterangan'],['jml
 else{S.tx.push(n);logit(o?'Tambah':'Terima dana',`${fd(tgl)}, ${rp(jml)}, ${ket}`)}
 if(FOTO)await kv('set','p:'+n.id,FOTO);await save();closeSh();go(view);toast(old?'Perubahan disimpan':'Tersimpan')}
 async function hapus(id){const t=S.tx.find(x=>x.id==id);if(!confirm(`Hapus catatan ini?\n${t.ket||'Dana masuk'}, ${rp(t.jml)}`))return;S.tx=S.tx.filter(x=>x!==t);logit('Hapus',`${fd(t.tgl)}, ${rp(t.jml)}, ${t.ket}`);await kv('del','p:'+id);await save();closeSh();go(view);toast('Dihapus dan tercatat di log')}
-async function ubah(k){if(k==='nama'){const v=prompt('Nama pemegang kas',S.nama);if(!v)return;logit('Ubah nama',S.nama+' ke '+v);S.nama=v.trim()}
+async function ubah(k){if(k==='nama'){const v=(prompt('Nama pemegang kas',S.nama)||'').trim();if(!v||v===S.nama)return;if(pk(v)!==pk(S.nama)&&PF.includes(pk(v)))return toast('Nama sudah dipakai di HP ini');const ok=pk(S.nama);logit('Ubah nama',S.nama+' ke '+v);S.nama=v;PF=PF.filter(x=>x!==ok);PF.push(pk(v));await kv('set','profiles',PF);await kv('del','db:'+ok);localStorage.setItem('mmp_last',v)}
 else if(k==='awal'){const v=prompt('Saldo awal (angka saja)',S.awal);if(v===null||!num(v)&&v!=='0')return;logit('Ubah saldo awal',rp(S.awal)+' ke '+rp(num(v)));S.awal=num(v)}
 else if(k==='kat'){const v=prompt('Nama kategori baru');if(!v)return;S.kat.push(v.trim())}
 else{if(await hash(prompt('PIN lama')||'')!==S.pin)return toast('PIN lama salah');const p=prompt('PIN baru (4 sampai 6 angka)')||'';if(!/^\d{4,6}$/.test(p))return toast('PIN baru tidak valid');S.pin=await hash(p);logit('Ganti PIN','')}
@@ -140,7 +134,7 @@ const n=d.getNumberOfPages();for(let i=1;i<=n;i++){d.setPage(i);d.setFont('helve
 deliver(d.output('blob'),no+'.pdf')}
 /* ---------- backup ---------- */
 async function backup(){S.bk=Date.now();await save();const ph={};for(const t of S.tx)if(t.foto)ph[t.id]=await kv('get','p:'+t.id);deliver(new Blob([JSON.stringify({v:1,db:S,ph})],{type:'application/json'}),`backup-kas-kecil-${today()}.json`);if(view==='home'||view==='atur')go(view)}
-function restore(){const i=document.createElement('input');i.type='file';i.accept='.json,application/json';i.onchange=async()=>{try{const j=JSON.parse(await i.files[0].text());if(!j.db||!j.db.tx)throw 0;if(!confirm('Data di HP ini akan diganti dengan isi backup. Lanjutkan?'))return;S=j.db;await save();for(const k in j.ph)await kv('set','p:'+k,j.ph[k]);localStorage.setItem('mmp_used','1');locked=false;go('home');toast('Backup dipulihkan')}catch(e){toast('File backup tidak valid')}};i.click()}
+function restore(){const i=document.createElement('input');i.type='file';i.accept='.json,application/json';i.onchange=async()=>{try{const j=JSON.parse(await i.files[0].text());if(!j.db||!j.db.tx)throw 0;if(!confirm('Data di HP ini akan diganti dengan isi backup. Lanjutkan?'))return;S=j.db;await save();await reg();localStorage.setItem('mmp_last',S.nama);for(const k in j.ph)await kv('set','p:'+k,j.ph[k]);localStorage.setItem('mmp_used','1');locked=false;go('home');toast('Backup dipulihkan')}catch(e){toast('File backup tidak valid')}};i.click()}
 /* ---------- mulai ---------- */
-(async()=>{if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});S=await kv('get','db');S?lock():setup(!!localStorage.getItem('mmp_used'))})();
+(async()=>{if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});PF=await kv('get','profiles')||[];const o=await kv('get','db');if(o&&o.nama&&!PF.includes(pk(o.nama))){S=o;await save();await reg();await kv('del','db');localStorage.setItem('mmp_last',o.nama)}S=null;login()})();
 </script></body></html>
